@@ -46,6 +46,22 @@ enabled = false
 name = "chatgpt-teams"
 enabled = true
 
+# Decision-model session recall (`hstry find`, `resume --search --decide`).
+# The wire is TypeSafe System One (POST /v1/systemone), which hosted Jev and a
+# local dcsnmkr engine (vllm-sr/d3-lite, EG2) both speak. Disabled by default:
+# nothing leaves the machine unless this is enabled.
+[decision]
+enabled = false
+endpoint = "http://127.0.0.1:8010"
+model = ""                        # empty: discover from GET /v1/models
+# token = "env:HSTRY_DECISION_TOKEN"   # or file:/path, or a literal
+timeout_ms = 20000
+candidates = 12                   # candidate sessions scored per recall
+snippets = 3                      # evidence snippets per session card
+snippet_chars = 300
+min_probability = 0.2
+concurrency = 4
+
 # Search index settings (Tantivy)
 [search]
 # index_path = "~/.local/share/hstry/search"

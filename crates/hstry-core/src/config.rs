@@ -64,6 +64,69 @@ pub struct Config {
     /// Storage knobs (message_events log, indexer outbox, etc.).
     #[serde(default)]
     pub storage: StorageConfig,
+
+    /// Decision-model (TypeSafe System One) configuration for session recall.
+    #[serde(default)]
+    pub decision: DecisionConfig,
+}
+
+/// Decision-model configuration for session recall (`hstry find`).
+///
+/// The wire protocol is TypeSafe System One (`POST /v1/systemone`), which both
+/// hosted Jev and local dcsnmkr engines (`vllm-sr/d3-lite`, EG2) speak. The
+/// endpoint and model are configuration, never a vendor alias: an unknown model
+/// id is rejected by the server rather than silently routed.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DecisionConfig {
+    /// Master switch. When false, session recall stays lexical.
+    pub enabled: bool,
+
+    /// Base URL of a System One compatible decision service.
+    pub endpoint: String,
+
+    /// Model id to send with each request. Empty means the id is discovered
+    /// once from `GET /v1/models` on the configured endpoint.
+    pub model: String,
+
+    /// Bearer token. Accepted forms: `env:NAME`, `file:/path/to/token`, or a
+    /// literal value. `HSTRY_DECISION_TOKEN` overrides it when set.
+    pub token: Option<String>,
+
+    /// Per-request timeout in milliseconds.
+    pub timeout_ms: u64,
+
+    /// Maximum candidate sessions scored per recall.
+    pub candidates: usize,
+
+    /// Maximum evidence snippets placed in one session card.
+    pub snippets: usize,
+
+    /// Maximum characters per evidence snippet.
+    pub snippet_chars: usize,
+
+    /// Minimum `matches` probability for a session to be reported as a match.
+    pub min_probability: f32,
+
+    /// In-flight decision requests. Servers that serialize inference ignore it.
+    pub concurrency: usize,
+}
+
+impl Default for DecisionConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            endpoint: "http://127.0.0.1:8010".to_string(),
+            model: String::new(),
+            token: None,
+            timeout_ms: 20_000,
+            candidates: 12,
+            snippets: 3,
+            snippet_chars: 300,
+            min_probability: 0.2,
+            concurrency: 4,
+        }
+    }
 }
 
 /// Storage-level knobs that control optional bookkeeping tables.
@@ -436,6 +499,7 @@ impl Default for Config {
             web: WebConfig::default(),
             resume: ResumeConfig::default(),
             storage: StorageConfig::default(),
+            decision: DecisionConfig::default(),
         }
     }
 }

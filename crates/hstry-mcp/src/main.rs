@@ -65,6 +65,23 @@ struct EchoRequest {
 }
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct FindRequest {
+    /// Memory-style description of the session, e.g. "the session where we fixed the launchd kill"
+    query: String,
+    /// Candidate sessions to score (default from config)
+    candidates: Option<usize>,
+    /// Minimum match probability; 0.0 reports every candidate
+    min_probability: Option<f32>,
+    /// Skip the decision stage and rank lexically
+    no_decide: Option<bool>,
+    workspace: Option<String>,
+    source: Option<String>,
+    harness: Option<String>,
+    after: Option<String>,
+    before: Option<String>,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 struct SearchRequest {
     query: String,
     /// auto (default), needle, exact (literal), regex, natural, code, recent
@@ -181,6 +198,54 @@ impl McpServer {
                 },
                 req.raw.unwrap_or(false),
             )?)
+        }
+        .await;
+        match result {
+            Ok(v) => v.to_string(),
+            Err(e) => {
+                serde_json::json!({"ok":false,"error":hstry_core::recall::clip(&e.to_string(),300)})
+                    .to_string()
+            }
+        }
+    }
+
+    #[tool(
+        description = "Find the session that matches a remembered description. Lexical recall proposes candidate sessions, then a decision model (TypeSafe System One: hosted Jev or a local dcsnmkr engine) scores each one and returns sessions ordered by calibrated match probability with the evidence it picked. Degrades to lexical ranking with a warning, never a false absence. Requires [decision] enabled in config.toml."
+    )]
+    async fn find(&self, Parameters(req): Parameters<FindRequest>) -> String {
+        let result: anyhow::Result<serde_json::Value> = async {
+            use hstry_core::db::SearchOptions;
+            use hstry_core::decision::SessionRecallOptions;
+            let mut recall = SessionRecallOptions::from_config(&self.config.decision);
+            if req.no_decide.unwrap_or(false) {
+                recall.decide = false;
+            }
+            if let Some(candidates) = req.candidates {
+                recall.candidates = candidates.clamp(1, 64);
+            }
+            if let Some(min_probability) = req.min_probability {
+                recall.min_probability = min_probability.clamp(0.0, 1.0);
+            }
+            let search = SearchOptions {
+                source_id: req.source,
+                workspace: req.workspace,
+                harness: req.harness,
+                after: req.after.map(|s| s.parse()).transpose()?,
+                before: req.before.map(|s| s.parse()).transpose()?,
+                ..Default::default()
+            };
+            let report = self.db.recall_sessions(&req.query, search, &recall).await?;
+            Ok(serde_json::json!({
+                "ok": true,
+                "query": req.query,
+                "model": report.model,
+                "degraded": report.degraded,
+                "candidates_considered": report.candidates_considered,
+                "sessions": report.sessions,
+                "below_threshold": report.below_threshold,
+                "attempts": report.attempts,
+                "warnings": report.warnings,
+            }))
         }
         .await;
         match result {

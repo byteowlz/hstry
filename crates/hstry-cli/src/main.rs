@@ -28,6 +28,7 @@ use api::ApiCommand;
 use serde::{Serialize, de::DeserializeOwned};
 
 mod api;
+mod find;
 mod pick;
 mod pretty;
 mod read_cli;
@@ -200,6 +201,57 @@ enum Command {
         /// Only show what would be imported (don't write to database)
         #[arg(long)]
         dry_run: bool,
+    },
+
+    /// Find the session that matches a remembered description
+    ///
+    /// Lexical recall proposes candidate sessions, then a decision model
+    /// (TypeSafe System One: hosted Jev or a local dcsnmkr engine) scores each
+    /// one against the description. Requires `[decision] enabled = true` in
+    /// config.toml or `--endpoint`.
+    Find {
+        /// Memory-style description, e.g. "the session where we fixed the launchd kill"
+        query: String,
+
+        /// Candidate sessions to score
+        #[arg(long)]
+        candidates: Option<usize>,
+
+        /// Minimum match probability to report (0.0 reports everything)
+        #[arg(long)]
+        min_probability: Option<f32>,
+
+        /// Skip the decision stage and rank lexically (baseline comparison)
+        #[arg(long)]
+        no_decide: bool,
+
+        /// Decision endpoint override (implies the decision stage is on)
+        #[arg(long)]
+        endpoint: Option<String>,
+
+        /// Model id override (default: discovered from GET /v1/models)
+        #[arg(long)]
+        model: Option<String>,
+
+        /// Filter by source
+        #[arg(long)]
+        source: Option<String>,
+
+        /// Filter by workspace
+        #[arg(long)]
+        workspace: Option<String>,
+
+        /// Filter by agent harness
+        #[arg(long)]
+        harness: Option<String>,
+
+        /// Only sessions after this date/time (natural language or ISO)
+        #[arg(long)]
+        after: Option<String>,
+
+        /// Only sessions before this date/time (natural language or ISO)
+        #[arg(long)]
+        before: Option<String>,
     },
 
     /// Search across chat history
@@ -578,6 +630,10 @@ enum Command {
         /// Interactive picker using fzf
         #[arg(short, long)]
         pick: bool,
+
+        /// Rank search candidates with the decision model instead of a substring filter
+        #[arg(long)]
+        decide: bool,
     },
 
     /// Show database statistics
@@ -1090,6 +1146,41 @@ async fn run() -> Result<()> {
     let config = Config::ensure_at(&config_path)?;
 
     match cli.command {
+        Command::Find {
+            query,
+            candidates,
+            min_probability,
+            no_decide,
+            endpoint,
+            model,
+            source,
+            workspace,
+            harness,
+            after,
+            before,
+        } => {
+            let db = Database::open(&config.database).await?;
+            let decide = !no_decide && (config.decision.enabled || endpoint.is_some());
+            find::run(
+                &db,
+                &config,
+                find::FindOptions {
+                    query,
+                    candidates,
+                    min_probability,
+                    decide,
+                    endpoint,
+                    model,
+                    source,
+                    workspace,
+                    harness,
+                    after,
+                    before,
+                },
+                cli.json,
+            )
+            .await
+        }
         Command::Search {
             query,
             max_chars,
@@ -1489,6 +1580,7 @@ async fn run() -> Result<()> {
             dry_run,
             allow_unverified,
             pick,
+            decide,
         } => {
             adapter_manifest::validate_adapter_manifest(&config.adapter_paths)?;
             let db = Database::open(&config.database).await?;
@@ -1512,6 +1604,7 @@ async fn run() -> Result<()> {
                 dry_run,
                 allow_unverified,
                 pick,
+                decide,
                 cli.json,
             )
             .await
@@ -5209,6 +5302,7 @@ async fn run_fzf_picker(
         dry_run,
         allow_unverified,
         false,
+        false,
         json_output,
     ))
     .await
@@ -5381,6 +5475,7 @@ async fn cmd_pick(
             false,
             false,
             false,
+            false,
             json_output,
         )
         .await;
@@ -5443,6 +5538,7 @@ async fn cmd_resume(
     dry_run: bool,
     allow_unverified: bool,
     pick: bool,
+    decide: bool,
     json_output: bool,
 ) -> Result<()> {
     use hstry_core::db::ListConversationsOptions;
@@ -5493,6 +5589,91 @@ async fn cmd_resume(
     let conversation = if let Some(ref id_str) = id {
         // Direct ID lookup
         resolve_conversation_by_id(db, id_str).await?
+    } else if decide {
+        let query = search_query.as_deref().unwrap_or_default().trim();
+        if query.is_empty() {
+            anyhow::bail!(
+                "--decide needs a description: hstry resume --search \"the session where ...\" --decide"
+            );
+        }
+        let recall = hstry_core::decision::SessionRecallOptions::from_config(&config.decision);
+        let report = db
+            .recall_sessions(
+                query,
+                hstry_core::db::SearchOptions {
+                    source_id: source_filter.clone(),
+                    workspace: workspace_filter.clone(),
+                    after,
+                    before,
+                    ..Default::default()
+                },
+                &recall,
+            )
+            .await?;
+        for warning in &report.warnings {
+            eprintln!("warning: {warning}");
+        }
+        if report.sessions.is_empty() {
+            anyhow::bail!(
+                "No session matched '{query}'{}",
+                report
+                    .warnings
+                    .first()
+                    .map(|w| format!(" ({w})"))
+                    .unwrap_or_default()
+            );
+        }
+        if json_output || report.sessions.len() == 1 {
+            if json_output {
+                return emit_json(JsonResponse {
+                    ok: true,
+                    result: Some(serde_json::json!({
+                        "query": query,
+                        "model": report.model,
+                        "degraded": report.degraded,
+                        "sessions": report.sessions,
+                        "warnings": report.warnings,
+                    })),
+                    error: None,
+                });
+            }
+            db.get_conversation(report.sessions[0].conversation_id)
+                .await?
+                .ok_or_else(|| anyhow::anyhow!("Conversation not found in database"))?
+        } else {
+            eprintln!(
+                "Found {} candidate sessions for '{query}':\n",
+                report.sessions.len()
+            );
+            for (i, session) in report.sessions.iter().enumerate() {
+                let probability = session
+                    .decision
+                    .as_ref()
+                    .map_or("-".to_string(), |d| format!("{:.2}", d.match_probability));
+                eprintln!(
+                    "  {:>3}) p={probability} [{}] {}  {}",
+                    i + 1,
+                    session.harness,
+                    session.title.as_deref().unwrap_or("(untitled)"),
+                    session.workspace.as_deref().unwrap_or("")
+                );
+            }
+            eprintln!();
+            eprint!("Select (1-{}): ", report.sessions.len());
+            std::io::stderr().flush()?;
+            let mut input = String::new();
+            std::io::stdin().read_line(&mut input)?;
+            let choice: usize = input
+                .trim()
+                .parse()
+                .map_err(|_| anyhow::anyhow!("Invalid selection"))?;
+            if choice == 0 || choice > report.sessions.len() {
+                anyhow::bail!("Selection out of range");
+            }
+            db.get_conversation(report.sessions[choice - 1].conversation_id)
+                .await?
+                .ok_or_else(|| anyhow::anyhow!("Conversation not found in database"))?
+        }
     } else if let Some(ref query) = search_query {
         // Search and pick
         let workspace_filter_like = workspace_filter.as_ref().map(|v| format!("%{v}%"));

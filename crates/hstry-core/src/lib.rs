@@ -6,6 +6,7 @@
 
 pub mod config;
 pub mod db;
+pub mod decision;
 pub mod error;
 pub mod ingest;
 pub mod listing;

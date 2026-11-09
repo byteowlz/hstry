@@ -40,7 +40,7 @@ pub struct IndexerOutboxJob {
 
 /// Database handle for hstry.
 pub struct Database {
-    pool: SqlitePool,
+    pub(crate) pool: SqlitePool,
     /// Whether to append to `message_events` on every insert. See
     /// `StorageConfig::message_events::enabled` (trx-aa3m).
     message_events_enabled: AtomicBool,
@@ -3369,6 +3369,25 @@ impl SearchMode {
             SearchMode::Code => "messages_code_fts",
             _ => "messages_fts",
         }
+    }
+}
+
+impl Database {
+    /// Document frequency of one term, used to pick distinctive query terms.
+    /// FTS applies the same tokenizer to the query term, so stemming is handled
+    /// by the index rather than reimplemented here.
+    pub async fn fts_document_frequency(&self, mode: SearchMode, term: &str) -> Result<i64> {
+        let quoted = format!("\"{}\"", term.replace('"', ""));
+        let sql = format!(
+            "SELECT count(*) FROM {} WHERE {} MATCH ?",
+            mode.table_name(),
+            mode.table_name()
+        );
+        let count: i64 = sqlx::query_scalar(&sql)
+            .bind(quoted)
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(count)
     }
 }
 

@@ -47,6 +47,7 @@ hstry resume --search "JSON parser" --agent pi   # reopen a session in any agent
 | `import <path>` | One-off import with auto-detected adapter |
 | `scan` | Detect chat history sources on this system |
 | `search <query>` | Full-text search across messages |
+| `find <description>` | Decision-model session recall ("the session where I did X") |
 | `index` | Build or refresh the search index |
 | `list` | List conversations with filters |
 | `show <id>` / `read` / `peek` | Display a conversation (bounded pages) |
@@ -87,6 +88,33 @@ The query type is auto-detected: natural-language queries use porter stemming, c
 
 Useful flags: `--scope local|remote|all`, `--remote <name>`, `--source`, `--workspace`, `--role`, `--no-tools`, `--dedup`, `--json`.
 
+## Find the session you remember
+
+Search matches words. `find` takes a remembered description, proposes candidate
+sessions with the same lexical machinery, and asks a decision model to score each
+session card against it. Results carry a calibrated match probability, the rubric
+strength and the evidence snippet the model picked.
+
+```bash
+hstry find "the session where we worked out why Cortex kills Ghostty when a plist loads"
+hstry find "..." --min-probability 0.5 --candidates 20 --json
+hstry find "..." --no-decide            # lexical baseline
+```
+
+The wire is TypeSafe System One (`POST /v1/systemone`), so hosted Jev and local
+dcsnmkr engines (`vllm-sr/d3-lite`, EG2) are both configuration rather than code.
+Without a configured model, or when it is unreachable, `find` keeps lexical order
+and says so. See [docs/decision-recall.md](docs/decision-recall.md).
+
+```toml
+[decision]
+enabled = true
+endpoint = "http://127.0.0.1:8010"
+model = ""                              # discovered from GET /v1/models
+token = "env:HSTRY_DECISION_TOKEN"
+min_probability = 0.2
+```
+
 ## Session resume
 
 `resume` reopens a past session in any supported agent, converting formats when needed (a Codex session can resume in Claude Code and vice versa).
@@ -96,6 +124,7 @@ hstry resume <conversation-id>
 hstry resume --search "async runtime refactor" --agent claude-code
 hstry resume --after "2 days ago" --workspace myproject
 hstry resume --limit 10                # browse and pick interactively
+hstry resume --search "the session where ..." --decide   # decision-ranked candidates
 ```
 
 Time filters accept ISO dates, relative dates (`yesterday`, `last week`), and durations (`3 weeks ago`). Defaults come from config:

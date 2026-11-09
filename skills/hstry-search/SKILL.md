@@ -24,6 +24,20 @@ Inspect attempts, provenance, filters, truncation, and the best evidence role. T
 results can be stronger evidence than assistant narration. Search responses default
 to 3,000 serialized characters. Do not use --raw just to avoid choosing a scope.
 
+When the user remembers a session rather than a term ("the session where we
+worked out why X happens"), use decision recall instead of a keyword query:
+
+```sh
+hstry find "the session where we worked out why X happens" --json
+```
+
+Lexical recall proposes candidate sessions and a decision model scores each whole
+session, returning a match probability, rubric strength and the evidence snippet
+it picked. Use `--no-decide` to compare against lexical order, `--min-probability`
+to widen, and the filters above to bound the candidate set. A degraded report
+(`degraded: true`, warning naming the failure) means lexical order was kept, not
+that nothing matched.
+
 Start with one query, inspect the best few hits, then narrow using identifiers
 found in those hits. Reformulate or widen scope if needed; do not repeatedly rerun
 the same query. Missing results never prove something did not happen.

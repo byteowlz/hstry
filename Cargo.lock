@@ -1460,6 +1460,7 @@ dependencies = [
  "hyper-util",
  "prost",
  "regex",
+ "reqwest",
  "serde",
  "serde_json",
  "shellexpand",

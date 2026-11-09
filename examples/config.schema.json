@@ -64,6 +64,9 @@
     },
     "resume": {
       "$ref": "#/definitions/ResumeConfig"
+    },
+    "decision": {
+      "$ref": "#/definitions/DecisionConfig"
     }
   },
   "required": [],
@@ -170,6 +173,74 @@
       "additionalProperties": false,
       "properties": {
         "enabled": { "type": "boolean", "default": false }
+      }
+    },
+    "DecisionConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Decision-model session recall (hstry find). TypeSafe System One wire: POST /v1/systemone.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Run the decision stage. When false, session recall stays lexical.",
+          "default": false
+        },
+        "endpoint": {
+          "type": "string",
+          "description": "Base URL of a System One compatible decision service (local dcsnmkr or a Jev-compatible service).",
+          "default": "http://127.0.0.1:8010"
+        },
+        "model": {
+          "type": "string",
+          "description": "Model id sent with each request. Empty discovers it from GET /v1/models.",
+          "default": ""
+        },
+        "token": {
+          "type": ["string", "null"],
+          "description": "Bearer token: literal, env:NAME, or file:/path. HSTRY_DECISION_TOKEN overrides it."
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "description": "Per-request timeout in milliseconds.",
+          "default": 20000,
+          "minimum": 500,
+          "maximum": 120000
+        },
+        "candidates": {
+          "type": "integer",
+          "description": "Maximum candidate sessions scored per recall.",
+          "default": 12,
+          "minimum": 1,
+          "maximum": 64
+        },
+        "snippets": {
+          "type": "integer",
+          "description": "Maximum evidence snippets placed in one session card.",
+          "default": 3,
+          "minimum": 1,
+          "maximum": 8
+        },
+        "snippet_chars": {
+          "type": "integer",
+          "description": "Maximum characters per evidence snippet.",
+          "default": 300,
+          "minimum": 80,
+          "maximum": 2000
+        },
+        "min_probability": {
+          "type": "number",
+          "description": "Minimum match probability for a session to be reported as a match.",
+          "default": 0.2,
+          "minimum": 0,
+          "maximum": 1
+        },
+        "concurrency": {
+          "type": "integer",
+          "description": "In-flight decision requests. Servers that serialize inference ignore it.",
+          "default": 4,
+          "minimum": 1,
+          "maximum": 16
+        }
       }
     },
     "ResumeConfig": {

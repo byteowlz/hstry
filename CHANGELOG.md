@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `hstry find "<description>"`: decision-model session recall. Lexical candidates are reduced to session cards (title, harness, workspace, date, opener and term-dense snippets) and scored by a decision model over the TypeSafe System One wire (`POST /v1/systemone`), which hosted Jev and local dcsnmkr engines (`vllm-sr/d3-lite`, EG2) both speak. Results carry calibrated match probability, rubric strength and the chosen evidence snippet; the model id is discovered from `GET /v1/models` unless configured. Documented in `docs/decision-recall.md`.
+- `[decision]` config block (enabled, endpoint, model, token as literal/`env:`/`file:`, timeout, candidates, snippets, min probability, concurrency) with `HSTRY_DECISION_ENDPOINT` / `HSTRY_DECISION_TOKEN` overrides.
+- `hstry resume --search <description> --decide` ranks resume candidates with the same pipeline instead of a substring filter over titles and first messages.
+- MCP `find` tool exposing the same recall.
+
+### Changed
+
+- Long natural-language recall reduces the FTS query to the five rarest indexed query terms (document frequency from the FTS index, rarest first) and widens to an OR of those terms before paying for the full-phrase discovery scan, which used to take seconds on multi-megabyte tool output.
+
 ## [0.5.28] - 2026-10-20
 
 ### Added

@@ -51,9 +51,14 @@ impl SearchService for ServerState {
         let opts = search_request_to_opts(&request);
         let query = request.query.clone();
 
-        let report = self
-            .db
-            .search_report(&query, opts)
+        let caller = opts
+            .visibility
+            .clone()
+            .unwrap_or(hstry_core::privacy::Caller {
+                cwd: String::new(),
+                session_id: None,
+            });
+        let report = hstry_core::privacy::with_caller(caller, self.db.search_report(&query, opts))
             .await
             .map_err(|e| tonic::Status::internal(format!("Search failed: {e}")))?;
 
@@ -72,6 +77,7 @@ impl SearchService for ServerState {
         let envelope = hstry_core::recall::project(&report, budget, request.raw)
             .map_err(|e| tonic::Status::invalid_argument(e.to_string()))?;
         let response = hstry_core::service::proto::SearchResponse {
+            visibility_version: 1,
             hits: if request.raw {
                 report.hits.iter().map(hit_to_proto).collect()
             } else {
@@ -2105,6 +2111,66 @@ mod tests {
             .await?
             .into_inner();
         assert!(response.hits[0].content.len() > 5000);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn search_service_scopes_privacy_to_request_not_daemon_or_workspace_filter()
+    -> anyhow::Result<()> {
+        use hstry_core::service::proto;
+        let dir = tempfile::tempdir()?;
+        let repo = dir.path().join("repo");
+        let outside = dir.path().join("outside");
+        std::fs::create_dir_all(repo.join(".git"))?;
+        std::fs::create_dir(&outside)?;
+        std::fs::write(repo.join(".pi-private"), "")?;
+        let db = Arc::new(Database::open(&dir.path().join("privacy.db")).await?);
+        db.upsert_source(&hstry_core::models::Source {
+            id: "test".into(),
+            adapter: "pi".into(),
+            path: None,
+            last_sync_at: None,
+            config: serde_json::json!({}),
+        })
+        .await?;
+        let conv = serde_json::from_value(
+            serde_json::json!({"externalId":"service-private","workspace":repo,"createdAt":1767225600000_i64,"messages":[{"role":"user","content":"needleprivacy"}]}),
+        )?;
+        hstry_core::ingest::ingest_batch(&db, "test", vec![conv]).await?;
+        let server = ServerState { db };
+        let base = proto::SearchRequest {
+            query: "needleprivacy".into(),
+            mode: proto::SearchMode::Exact as i32,
+            raw: true,
+            workspace: repo.to_string_lossy().into_owned(),
+            ..Default::default()
+        };
+        let outsider = server
+            .search(tonic::Request::new(proto::SearchRequest {
+                caller_cwd: outside.to_string_lossy().into_owned(),
+                ..base.clone()
+            }))
+            .await?
+            .into_inner();
+        assert_eq!((outsider.visibility_version, outsider.hits.len()), (1, 0));
+        let own = server
+            .search(tonic::Request::new(proto::SearchRequest {
+                caller_cwd: repo.to_string_lossy().into_owned(),
+                ..base.clone()
+            }))
+            .await?
+            .into_inner();
+        assert_eq!((own.visibility_version, own.hits.len()), (1, 1));
+        let unscoped = hstry_core::privacy::with_caller(
+            hstry_core::privacy::Caller {
+                cwd: repo.to_string_lossy().into_owned(),
+                session_id: None,
+            },
+            server.search(tonic::Request::new(base)),
+        )
+        .await?
+        .into_inner();
+        assert_eq!(unscoped.hits.len(), 0);
         Ok(())
     }
 

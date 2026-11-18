@@ -1,0 +1,3 @@
+# ripwire quality acks v1 — written by --quality-ack; a finding stays suppressed until it worsens past its acked magnitude
+# format: ack <kind> <16-hex-key> <ackNow> [cid=<16-hex-content-id>] [by=<scope that acked it>] <reason to end of line> — one per line, kept SORTED by (kind,key) on every write (merge-friendly)
+ack verbosity bc716ddabf67863c 162 cid=11514b5522de7e9d by=crates/hstry-cli/src/service.rs Additional synthetic RPC privacy regression intentionally grows the existing Rust mod tests. This metric treats the entire test module as one function; no production complexity is accepted.

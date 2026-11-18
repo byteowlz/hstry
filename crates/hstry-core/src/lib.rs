@@ -15,6 +15,7 @@ pub mod parsed;
 pub mod parts;
 pub mod paths;
 pub mod peek;
+pub mod privacy;
 pub mod read;
 pub mod readable_id;
 pub mod recall;

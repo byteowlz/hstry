@@ -631,6 +631,7 @@ impl Database {
         opts: ListConversationsOptions,
     ) -> Result<Vec<Conversation>> {
         let mut sql = String::from("SELECT * FROM conversations WHERE 1=1");
+        sql.push_str(&self.privacy_clause("id", None).await?);
 
         if opts.source_id.is_some() {
             sql.push_str(" AND (source_id = ? OR source_id LIKE ?)");
@@ -687,6 +688,7 @@ impl Database {
         let mut sql = String::from(
             "SELECT c.*, (SELECT content FROM messages m WHERE m.conversation_id = c.id AND m.role = 'user' ORDER BY m.idx ASC LIMIT 1) AS first_user_message FROM conversations c WHERE 1=1",
         );
+        sql.push_str(&self.privacy_clause("c.id", None).await?);
 
         if opts.source_id.is_some() {
             sql.push_str(" AND (c.source_id = ? OR c.source_id LIKE ?)");
@@ -752,6 +754,7 @@ impl Database {
              LEFT JOIN conversation_summary_cache cs ON cs.conversation_id = c.id \
              WHERE 1=1",
         );
+        sql.push_str(&self.privacy_clause("c.id", None).await?);
 
         if opts.source_id.is_some() {
             sql.push_str(" AND (c.source_id = ? OR c.source_id LIKE ?)");
@@ -814,6 +817,7 @@ impl Database {
         workspace: Option<&str>,
     ) -> Result<Option<Conversation>> {
         let mut sql = String::from("SELECT * FROM conversations WHERE 1=1");
+        sql.push_str(&self.privacy_clause("id", None).await?);
 
         if source_id.is_some() {
             sql.push_str(" AND source_id = ?");
@@ -883,7 +887,10 @@ impl Database {
             .await?;
 
         match row {
-            Some(row) => Ok(Some(conversation_from_row(&row))),
+            Some(row) => {
+                let conversation = conversation_from_row(&row);
+                Ok(crate::privacy::conversation_visible(&conversation).then_some(conversation))
+            }
             None => Ok(None),
         }
     }
@@ -983,6 +990,7 @@ impl Database {
 
     /// Get the version and message_count for a conversation.
     pub async fn get_conversation_version(&self, id: Uuid) -> Result<Option<(i64, i64)>> {
+        self.require_visible(id).await?;
         let row = sqlx::query("SELECT version, message_count FROM conversations WHERE id = ?")
             .bind(id.to_string())
             .fetch_optional(&self.pool)
@@ -1233,6 +1241,7 @@ impl Database {
 
     /// Get all tags for a conversation.
     pub async fn get_conversation_tags(&self, conversation_id: Uuid) -> Result<Vec<String>> {
+        self.require_visible(conversation_id).await?;
         let rows = sqlx::query(
             r"SELECT t.name FROM tags t
               JOIN conversation_tags ct ON ct.tag_id = t.id
@@ -1248,16 +1257,17 @@ impl Database {
 
     /// List all tags in use (with conversation counts).
     pub async fn list_tags(&self) -> Result<Vec<(String, i64)>> {
-        let rows = sqlx::query(
+        let clause = self.privacy_clause("ct.conversation_id", None).await?;
+        let sql = format!(
             r"SELECT t.name, COUNT(ct.conversation_id) AS count
               FROM tags t
               LEFT JOIN conversation_tags ct ON ct.tag_id = t.id
+              WHERE 1=1{clause}
               GROUP BY t.id, t.name
               HAVING count > 0
               ORDER BY count DESC, t.name",
-        )
-        .fetch_all(&self.pool)
-        .await?;
+        );
+        let rows = sqlx::query(&sql).fetch_all(&self.pool).await?;
 
         Ok(rows
             .iter()
@@ -1268,16 +1278,15 @@ impl Database {
     /// Find conversations that have a specific tag.
     pub async fn find_conversations_by_tag(&self, tag: &str) -> Result<Vec<Conversation>> {
         let tag = tag.trim().to_lowercase();
-        let rows = sqlx::query(
+        let clause = self.privacy_clause("c.id", None).await?;
+        let sql = format!(
             r"SELECT c.* FROM conversations c
               JOIN conversation_tags ct ON ct.conversation_id = c.id
               JOIN tags t ON t.id = ct.tag_id
-              WHERE t.name = ?
+              WHERE t.name = ?{clause}
               ORDER BY COALESCE(c.updated_at, c.created_at) DESC",
-        )
-        .bind(&tag)
-        .fetch_all(&self.pool)
-        .await?;
+        );
+        let rows = sqlx::query(&sql).bind(&tag).fetch_all(&self.pool).await?;
 
         Ok(rows.iter().map(conversation_from_row).collect())
     }
@@ -1288,12 +1297,15 @@ impl Database {
 
     /// List direct children of a conversation.
     pub async fn list_children(&self, parent_id: Uuid) -> Result<Vec<Conversation>> {
-        let rows = sqlx::query(
-            "SELECT * FROM conversations WHERE parent_conversation_id = ? ORDER BY created_at ASC",
-        )
-        .bind(parent_id.to_string())
-        .fetch_all(&self.pool)
-        .await?;
+        self.require_visible(parent_id).await?;
+        let clause = self.privacy_clause("id", None).await?;
+        let sql = format!(
+            "SELECT * FROM conversations WHERE parent_conversation_id = ?{clause} ORDER BY created_at ASC"
+        );
+        let rows = sqlx::query(&sql)
+            .bind(parent_id.to_string())
+            .fetch_all(&self.pool)
+            .await?;
 
         Ok(rows.iter().map(conversation_from_row).collect())
     }
@@ -1801,6 +1813,7 @@ impl Database {
 
     /// Get messages for a conversation.
     pub async fn get_messages(&self, conversation_id: Uuid) -> Result<Vec<Message>> {
+        self.require_visible(conversation_id).await?;
         let rows = sqlx::query("SELECT * FROM messages WHERE conversation_id = ? ORDER BY idx")
             .bind(conversation_id.to_string())
             .fetch_all(&self.pool)
@@ -1815,6 +1828,7 @@ impl Database {
 
     /// Get messages with snapshot caching.
     pub async fn get_messages_cached(&self, conversation_id: Uuid) -> Result<Vec<Message>> {
+        self.require_visible(conversation_id).await?;
         let message_count = self
             .count_messages_for_conversation(conversation_id)
             .await?;
@@ -2235,6 +2249,11 @@ impl Database {
             "
         );
 
+        sql.push_str(
+            &self
+                .privacy_clause("c.id", opts.visibility.as_ref())
+                .await?,
+        );
         if !conversations.is_empty() {
             sql.push_str(" AND c.id IN (SELECT value FROM json_each(?))");
         }
@@ -3311,6 +3330,8 @@ pub struct ListConversationsOptions {
 /// Options for search queries.
 #[derive(Debug, Default, Clone)]
 pub struct SearchOptions {
+    /// Local caller context, separate from query filters; absent context hides protected data.
+    pub visibility: Option<crate::privacy::Caller>,
     pub source_id: Option<String>,
     pub workspace: Option<String>,
     pub limit: Option<i64>,

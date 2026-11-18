@@ -69,6 +69,8 @@ message SearchRequest {
   bool raw = 13;                   // Explicit lossless internal transport
   uint32 max_chars = 14;           // 0 = default 3000
   uint32 snippet_chars = 15;       // 0 = default 300
+  string caller_cwd = 16;          // Cooperative caller scope; not a query workspace filter
+  string caller_session_id = 17;   // Pi native session ID, when available
 }
 
 message SearchHit {
@@ -97,6 +99,7 @@ message SearchHit {
 message SearchResponse {
   repeated SearchHit hits = 1; // Populated only with raw=true
   string envelope_json = 2;   // Budgeted by default, lossless report with raw=true
+  uint32 visibility_version = 3; // 1 = applies cooperative search visibility
 }
 
 // ============================================================================

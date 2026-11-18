@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Cooperative search privacy (0.6.0)
+
+- Honor `.pi-private` repo markers and individual Pi session-visibility state at read/query time, including previously indexed/cached history. Scope follows actual CLI cwd/native session context, independently of workspace filters; anonymous readers hide protected data. This is a local opt-out, not shell isolation or encryption.
+- Filter FTS/exact/regex/recent search and session lists before limits; refuse direct, cached and anchored evidence reads of hidden conversations. Propagate scope over search RPC and require a visibility-version acknowledgement rather than accepting old unfiltered service responses.
+- See `docs/search-privacy.md` for the shared file format, deployment requirements and limits. No binaries or services are installed/restarted automatically.
+
 ### Added
 
 - `hstry find "<description>"`: decision-model session recall. Lexical candidates are reduced to session cards (title, harness, workspace, date, opener and term-dense snippets) and scored by a decision model over the TypeSafe System One wire (`POST /v1/systemone`), which hosted Jev and local dcsnmkr engines (`vllm-sr/d3-lite`, EG2) both speak. Results carry calibrated match probability, rubric strength and the chosen evidence snippet; the model id is discovered from `GET /v1/models` unless configured. Documented in `docs/decision-recall.md`.

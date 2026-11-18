@@ -60,6 +60,11 @@ pub fn search_mode_from_proto(mode: i32) -> SearchMode {
 
 pub fn search_request_to_opts(request: &proto::SearchRequest) -> SearchOptions {
     SearchOptions {
+        visibility: (!request.caller_cwd.is_empty()).then(|| crate::privacy::Caller {
+            cwd: request.caller_cwd.clone(),
+            session_id: (!request.caller_session_id.is_empty())
+                .then(|| request.caller_session_id.clone()),
+        }),
         source_id: if request.source.is_empty() {
             None
         } else {
@@ -107,7 +112,13 @@ pub fn search_request_to_opts(request: &proto::SearchRequest) -> SearchOptions {
 }
 
 fn search_request_from_opts(query: &str, opts: &SearchOptions) -> proto::SearchRequest {
+    let caller = opts
+        .visibility
+        .clone()
+        .or_else(crate::privacy::current_caller);
     proto::SearchRequest {
+        caller_cwd: caller.as_ref().map(|c| c.cwd.clone()).unwrap_or_default(),
+        caller_session_id: caller.and_then(|c| c.session_id).unwrap_or_default(),
         query: query.to_string(),
         limit: opts.limit.unwrap_or(0),
         offset: opts.offset.unwrap_or(0),
@@ -163,6 +174,9 @@ pub async fn try_service_search_report(
     };
 
     let response = response.into_inner();
+    if response.visibility_version != 1 {
+        return Err(crate::Error::Other("Search service predates privacy filtering; restart it with the current binary or use HSTRY_NO_SERVICE=1".into()));
+    }
     if response.envelope_json.is_empty() {
         return Err(crate::Error::Other(
             "Search service predates recall protocol; restart it with the current binary".into(),

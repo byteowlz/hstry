@@ -1126,6 +1126,14 @@ fn main() -> Result<()> {
 
 #[tokio::main]
 async fn run() -> Result<()> {
+    hstry_core::privacy::with_caller(
+        hstry_core::privacy::Caller::from_process(),
+        run_with_visibility(),
+    )
+    .await
+}
+
+async fn run_with_visibility() -> Result<()> {
     let cli = Cli::parse();
 
     if cli.no_color {
@@ -2474,6 +2482,7 @@ async fn cmd_search_fast(
         limit
     };
     let opts = hstry_core::db::SearchOptions {
+        visibility: hstry_core::privacy::current_caller(),
         source_id: source,
         workspace,
         limit: Some(fetch_limit),

@@ -140,6 +140,7 @@ struct Anchor {
 impl Database {
     pub async fn read_page(&self, id: Uuid, opts: ReadOptions) -> Result<ReadPage> {
         opts.validate()?;
+        self.require_visible(id).await?;
         let mut tx = self.read_pool().begin().await?;
         let version: Option<i64> =
             sqlx::query_scalar("SELECT version FROM conversations WHERE id=?")

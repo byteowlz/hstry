@@ -86,5 +86,26 @@ try {
     assert.throws(() => validateSnapshot({...snapshots[0], sourceVersion: 'sha256:tampered'}));
   } finally {await target.close(context);}
   assert.deepEqual(await readFile(sourceFile), original, 'conversion modified source database');
-  console.log('PASS: SQLite owner snapshots, atomic concurrent writes, read-only capture including bare Session stores, reopen, root1/public-ID collisions, source immutability and idempotent import');
+  // Reopen the complete reviewed corpus as well as the small concurrency
+  // fixture. A simple two-message store is not branch/media/compaction proof.
+  const golden = validateSnapshot(JSON.parse(await readFile(new URL('./fixtures/full.pi-durable.json', import.meta.url), 'utf8')));
+  const goldenPath = join(directory, 'golden.sqlite');
+  const goldenStorage = await openNodeSqliteStorage(goldenPath);
+  const goldenOwner = await Harness.open(goldenStorage, options(), context);
+  let expectedGolden: Snapshot;
+  try {
+    await restoreSnapshot(golden, goldenOwner);
+    expectedGolden = await captureSnapshot({harness: goldenOwner, storage: goldenStorage}, 'golden-persisted');
+    assert.equal(expectedGolden.conversations.length, golden.conversations.length);
+  } finally {await goldenOwner.close(context);}
+  const reopenedGoldenStorage = await openNodeSqliteStorage(goldenPath);
+  const reopenedGolden = await Harness.open(reopenedGoldenStorage, options(), context);
+  try {
+    assert.deepEqual(
+      (await captureSnapshot({harness: reopenedGolden, storage: reopenedGoldenStorage}, 'golden-persisted')).conversations,
+      expectedGolden!.conversations,
+      'the full golden branch/compaction/media corpus must survive owner-SDK SQLite reopen',
+    );
+  } finally {await reopenedGolden.close(context);}
+  console.log('PASS: SQLite owner snapshots, atomic concurrent writes, read-only capture including bare Session stores, full golden corpus reopen, root1/public-ID collisions, source immutability and idempotent import');
 } finally {await rm(directory, {recursive: true, force: true});}

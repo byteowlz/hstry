@@ -5409,7 +5409,7 @@ async fn cmd_pick(
     let summary = summaries
         .iter()
         .find(|summary| summary.conversation.id == selected)
-        .expect("selection came from candidates");
+        .ok_or_else(|| anyhow::anyhow!("Selected session is no longer in the candidate list"))?;
     let conv = &summary.conversation;
 
     // `--copy` is the default action; it exists so scripts can be explicit.

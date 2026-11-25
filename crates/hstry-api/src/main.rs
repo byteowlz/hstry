@@ -290,6 +290,8 @@ async fn search(
                 model,
                 harness,
                 tag,
+                // Anonymous HTTP requests must not inherit the service's cwd.
+                visibility: None,
             },
         )
         .await

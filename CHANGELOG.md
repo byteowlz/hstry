@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Restore workspace compilation after search visibility was introduced: HTTP and MCP searches explicitly retain anonymous scope. Regression tests ensure workspace/source filters and raw output cannot expose marked repositories. Session picking propagates an invalid selection as an error instead of panicking.
+
 ### Cooperative search privacy (0.6.0)
 
 - Honor `.pi-private` repo markers and individual Pi session-visibility state at read/query time, including previously indexed/cached history. Scope follows actual CLI cwd/native session context, independently of workspace filters; anonymous readers hide protected data. This is a local opt-out, not shell isolation or encryption.

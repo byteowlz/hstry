@@ -171,6 +171,8 @@ impl McpServer {
                 tag: req.tag,
                 after: req.after.map(|s| s.parse()).transpose()?,
                 before: req.before.map(|s| s.parse()).transpose()?,
+                // Query filters are not caller identity; preserve anonymous scope.
+                visibility: None,
             };
             let mut report = if let Some(name) = req.remote {
                 let remote = self

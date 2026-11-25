@@ -1,5 +1,5 @@
 import {test, expect} from 'bun:test';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {SessionManager, ModelRuntime, SettingsManager, DefaultResourceLoader, createAgentSession} from '@earendil-works/pi-coding-agent';
@@ -24,7 +24,9 @@ test('ordinary Pi SDK continues the same full golden Pi -> native Durable -> Pi 
     await restoreSnapshot(snapshot, native);
     const converted = exportPiSourceTree(await captureSnapshot({harness: native, storage}, 'pi-sdk-target'));
     const artifact = converted.files.find(file => file.path.endsWith('.jsonl'))!;
-    const manager = SessionManager.inMemory(directory, undefined, artifact.content.trim().split('\n').map(line => JSON.parse(line)));
+    const sessionFile = join(directory, 'converted.jsonl');
+    await writeFile(sessionFile, artifact.content);
+    const manager = SessionManager.open(sessionFile, directory, directory);
     expect(manager.getSessionId()).not.toBe(original.getSessionId());
     expect(manager.getSessionName()).toBe('Golden interoperability session');
     expect(manager.getEntries().filter(e => e.type === 'compaction').map(e => e.summary)).toEqual(['golden-compaction-summary']);
@@ -46,5 +48,12 @@ test('ordinary Pi SDK continues the same full golden Pi -> native Durable -> Pi 
     expect(manager.getEntries().flatMap(e => e.type === 'message' && e.message.role === 'toolResult' ? [e.message.toolCallId] : [])).toEqual(['golden-call-a', 'golden-call-b']);
     const roles = (entries: ReturnType<SessionManager['getEntries']>) => entries.flatMap(e => e.type === 'message' && ['user', 'assistant'].includes(e.message.role) ? [e.message.role] : []);
     expect(roles(manager.getEntries())).toEqual([...roles(sourceEntries), 'user', 'assistant']);
+    // Reopen the exact destination file through its owner SDK, not our parser
+    // or an in-memory reconstruction. The new turn and old branch tree persist.
+    const reopened = SessionManager.open(sessionFile, directory, directory);
+    expect(reopened.getEntries()).toEqual(manager.getEntries());
+    expect(reopened.getSessionId()).toBe(manager.getSessionId());
+    expect(JSON.stringify(reopened.buildSessionContext().messages)).toContain('continued Pi');
+    expect(toolExecutions).toBe(0);
   } finally {session?.dispose(); await native.close(context); await rm(directory, {recursive: true, force: true});}
 });

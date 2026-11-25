@@ -37,7 +37,7 @@ export interface ConformanceCase {
 const adaptersDir = new URL('.', import.meta.url).pathname;
 const ROLES = new Set(['user', 'assistant', 'system', 'tool']);
 
-function adapterEnv(home: string): Record<string, string> {
+export function adapterEnv(home: string): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     // Never let the developer's real tool locations leak into fixtures.
@@ -66,7 +66,7 @@ function call(adapter: string, home: string, method: string, path: string): unkn
 }
 
 /** Replace the temporary HOME so snapshots are machine-independent. */
-function normalize(value: unknown, home: string): unknown {
+export function normalize(value: unknown, home: string): unknown {
   const cloned = JSON.parse(JSON.stringify(value).split(home).join('$HOME'));
   // `partId()` is a process-global counter, so ids depend on the order the
   // adapter happened to walk its source files. Part ids are render keys, not

@@ -77,6 +77,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
       - run: cargo build -p hstry-cli
       - run: bun adapters/pi-durable/cli-proof.ts
+      - name: Qualification runner typecheck and false-green regressions
+        run: |
+          bun adapters/pi-durable/node_modules/typescript/bin/tsc -p scripts/qualification.tsconfig.json
+          bun test scripts/qualify.test.ts
 
   web-ui:
     name: Web UI and Oqto App

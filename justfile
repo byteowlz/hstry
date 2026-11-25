@@ -84,6 +84,21 @@ test-v:
 test-one TEST:
     cargo test --workspace {{TEST}}
 
+# Build and test the qualification runner, including its false-green guards.
+qualify-test:
+    cargo build -p hstry-cli
+    cd adapters/pi-durable && bun install --frozen-lockfile
+    bun adapters/pi-durable/node_modules/typescript/bin/tsc -p scripts/qualification.tsconfig.json
+    bun test scripts/qualify.test.ts
+
+# End-to-end fixture qualification through the real CLI (new JSON report path).
+qualify-adapters report: qualify-test
+    bun scripts/qualify.ts --report "{{report}}"
+
+# Full qualification: missing native-agent proof is a failing gate, never a pass.
+qualify report: qualify-test
+    bun scripts/qualify.ts --require-native --report "{{report}}"
+
 # === Code Quality ===
 
 # Format all code

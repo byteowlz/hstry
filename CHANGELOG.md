@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `just qualify-adapters REPORT` and strict `just qualify REPORT`: real CLI qualification of every adapter fixture, immutable versioned JSON receipts, exact fidelity/anchor/idempotence/retention checks, and separately executed pinned native SDK evidence. Missing native proof fails the strict gate. Includes false-green regression tests and a manual Linux/macOS/Windows qualification workflow; see `docs/qualification.md`.
+- Pi SDK continuation tests now persist the converted session to disk and reopen that exact file after a new offline turn, verifying identity, historical entries and absence of tool replay.
 - `hstry find "<description>"`: decision-model session recall. Lexical candidates are reduced to session cards (title, harness, workspace, date, opener and term-dense snippets) and scored by a decision model over the TypeSafe System One wire (`POST /v1/systemone`), which hosted Jev and local dcsnmkr engines (`vllm-sr/d3-lite`, EG2) both speak. Results carry calibrated match probability, rubric strength and the chosen evidence snippet; the model id is discovered from `GET /v1/models` unless configured. Documented in `docs/decision-recall.md`.
 - `[decision]` config block (enabled, endpoint, model, token as literal/`env:`/`file:`, timeout, candidates, snippets, min probability, concurrency) with `HSTRY_DECISION_ENDPOINT` / `HSTRY_DECISION_TOKEN` overrides.
 - `hstry resume --search <description> --decide` ranks resume candidates with the same pipeline instead of a substring filter over titles and first messages.

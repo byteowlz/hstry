@@ -1,0 +1,49 @@
+name: Coding-agent qualification
+
+# This is deliberately separate from parser conformance. A red receipt is useful
+# evidence: unsupported or untested native stages must not count as success.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qualification:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-14, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.8.1'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install protoc (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+      - name: Install protoc (macOS)
+        if: runner.os == 'macOS'
+        run: brew install protobuf
+      - name: Install protoc (Windows)
+        if: runner.os == 'Windows'
+        run: choco install protoc -y
+      - run: cargo build -p hstry-cli
+      - run: bun install --frozen-lockfile
+        working-directory: adapters/pi-durable
+      - run: bun adapters/pi-durable/node_modules/typescript/bin/tsc -p scripts/qualification.tsconfig.json
+      - run: bun test scripts/qualify.test.ts
+      - name: Qualify every adapter and require native evidence
+        shell: bash
+        run: bun scripts/qualify.ts --require-native --report "$RUNNER_TEMP/qualification.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qualification-${{ matrix.os }}
+          path: ${{ runner.temp }}/qualification.json
+          if-no-files-found: error
+          retention-days: 30

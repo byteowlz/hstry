@@ -348,6 +348,7 @@ mod search_hit_tests {
             message_idx: 5,
             role: MessageRole::Assistant,
             content: "Here's the answer".to_string(),
+            source_content: None,
             snippet: "Here's the [answer]".to_string(),
             match_position: Some(11),
             provenance: crate::recall::Provenance::default(),

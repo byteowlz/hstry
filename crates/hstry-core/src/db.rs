@@ -267,6 +267,14 @@ impl Database {
                 "013_indexer_outbox_and_events_retention.sql",
                 include_str!("../migrations/013_indexer_outbox_and_events_retention.sql"),
             ),
+            (
+                "014_add_message_source_content.sql",
+                include_str!("../migrations/014_add_message_source_content.sql"),
+            ),
+            (
+                "015_millisecond_timestamps.sql",
+                include_str!("../migrations/015_millisecond_timestamps.sql"),
+            ),
         ];
 
         for (filename, sql) in migrations {
@@ -411,7 +419,7 @@ impl Database {
 
     /// Upsert a source.
     pub async fn upsert_source(&self, source: &Source) -> Result<()> {
-        let last_sync = source.last_sync_at.map(|dt| dt.timestamp());
+        let last_sync = source.last_sync_at.map(|dt| dt.timestamp_millis());
         let normalized_path = normalize_source_path(source.path.as_ref());
         sqlx::query(
             r"
@@ -447,7 +455,7 @@ impl Database {
                 adapter: row.get("adapter"),
                 path: row.get("path"),
                 last_sync_at: row.get::<Option<i64>, _>("last_sync_at").map(|ts| {
-                    chrono::DateTime::from_timestamp(ts, 0)
+                    chrono::DateTime::from_timestamp_millis(ts)
                         .unwrap_or_default()
                         .with_timezone(&Utc)
                 }),
@@ -472,7 +480,7 @@ impl Database {
             adapter: row.get("adapter"),
             path: row.get("path"),
             last_sync_at: row.get::<Option<i64>, _>("last_sync_at").map(|ts| {
-                chrono::DateTime::from_timestamp(ts, 0)
+                chrono::DateTime::from_timestamp_millis(ts)
                     .unwrap_or_default()
                     .with_timezone(&Utc)
             }),
@@ -501,7 +509,7 @@ impl Database {
             adapter: row.get("adapter"),
             path: row.get("path"),
             last_sync_at: row.get::<Option<i64>, _>("last_sync_at").map(|ts| {
-                chrono::DateTime::from_timestamp(ts, 0)
+                chrono::DateTime::from_timestamp_millis(ts)
                     .unwrap_or_default()
                     .with_timezone(&Utc)
             }),
@@ -607,8 +615,8 @@ impl Database {
         .bind(&readable_id)
         .bind(&conv.platform_id)
         .bind(&conv.title)
-        .bind(conv.created_at.timestamp())
-        .bind(conv.updated_at.map(|dt| dt.timestamp()))
+        .bind(conv.created_at.timestamp_millis())
+        .bind(conv.updated_at.map(|dt| dt.timestamp_millis()))
         .bind(&conv.model)
         .bind(&conv.provider)
         .bind(&conv.workspace)
@@ -665,10 +673,10 @@ impl Database {
             query = query.bind(workspace);
         }
         if let Some(after) = opts.after {
-            query = query.bind(after.timestamp());
+            query = query.bind(after.timestamp_millis());
         }
         if let Some(before) = opts.before {
-            query = query.bind(before.timestamp());
+            query = query.bind(before.timestamp_millis());
         }
 
         let rows = query.fetch_all(&self.pool).await?;
@@ -722,10 +730,10 @@ impl Database {
             query = query.bind(workspace);
         }
         if let Some(after) = opts.after {
-            query = query.bind(after.timestamp());
+            query = query.bind(after.timestamp_millis());
         }
         if let Some(before) = opts.before {
-            query = query.bind(before.timestamp());
+            query = query.bind(before.timestamp_millis());
         }
 
         let rows = query.fetch_all(&self.pool).await?;
@@ -788,10 +796,10 @@ impl Database {
             query = query.bind(workspace);
         }
         if let Some(after) = opts.after {
-            query = query.bind(after.timestamp());
+            query = query.bind(after.timestamp_millis());
         }
         if let Some(before) = opts.before {
-            query = query.bind(before.timestamp());
+            query = query.bind(before.timestamp_millis());
         }
 
         let rows = query.fetch_all(&self.pool).await?;
@@ -1057,15 +1065,15 @@ impl Database {
                 messages: row.get::<i64, _>("messages"),
                 oldest: row
                     .get::<Option<i64>, _>("oldest")
-                    .and_then(|ts| chrono::DateTime::from_timestamp(ts, 0))
+                    .and_then(|ts| chrono::DateTime::from_timestamp_millis(ts))
                     .map(|dt| dt.with_timezone(&Utc)),
                 newest: row
                     .get::<Option<i64>, _>("newest")
-                    .and_then(|ts| chrono::DateTime::from_timestamp(ts, 0))
+                    .and_then(|ts| chrono::DateTime::from_timestamp_millis(ts))
                     .map(|dt| dt.with_timezone(&Utc)),
                 last_sync_at: row
                     .get::<Option<i64>, _>("last_sync_at")
-                    .and_then(|ts| chrono::DateTime::from_timestamp(ts, 0))
+                    .and_then(|ts| chrono::DateTime::from_timestamp_millis(ts))
                     .map(|dt| dt.with_timezone(&Utc)),
             });
         }
@@ -1075,23 +1083,23 @@ impl Database {
     /// Get activity stats (conversations per day/week/month).
     pub async fn get_activity_stats(&self, days: i64) -> Result<ActivityStats> {
         let cutoff = Utc::now() - chrono::Duration::days(days);
-        let cutoff_ts = cutoff.timestamp();
+        let cutoff_ts = cutoff.timestamp_millis();
 
         let today_count: (i64,) =
             sqlx::query_as("SELECT COUNT(*) FROM conversations WHERE created_at >= ?")
-                .bind((Utc::now() - chrono::Duration::days(1)).timestamp())
+                .bind((Utc::now() - chrono::Duration::days(1)).timestamp_millis())
                 .fetch_one(&self.pool)
                 .await?;
 
         let week_count: (i64,) =
             sqlx::query_as("SELECT COUNT(*) FROM conversations WHERE created_at >= ?")
-                .bind((Utc::now() - chrono::Duration::days(7)).timestamp())
+                .bind((Utc::now() - chrono::Duration::days(7)).timestamp_millis())
                 .fetch_one(&self.pool)
                 .await?;
 
         let month_count: (i64,) =
             sqlx::query_as("SELECT COUNT(*) FROM conversations WHERE created_at >= ?")
-                .bind((Utc::now() - chrono::Duration::days(30)).timestamp())
+                .bind((Utc::now() - chrono::Duration::days(30)).timestamp_millis())
                 .fetch_one(&self.pool)
                 .await?;
 
@@ -1372,7 +1380,7 @@ impl Database {
         updated_at: chrono::DateTime<Utc>,
     ) -> Result<()> {
         sqlx::query("UPDATE conversations SET updated_at = ?, version = version + 1 WHERE id = ?")
-            .bind(updated_at.timestamp())
+            .bind(updated_at.timestamp_millis())
             .bind(id.to_string())
             .execute(&self.pool)
             .await?;
@@ -1429,7 +1437,7 @@ impl Database {
     ) -> Result<()> {
         // Use COALESCE pattern: each field only updates if a non-NULL value is provided.
         // We pass NULL for fields that shouldn't change, and the COALESCE keeps the old value.
-        let now = Utc::now().timestamp();
+        let now = Utc::now().timestamp_millis();
         let id_str = id.to_string();
         let metadata_str = metadata_json.map(std::string::ToString::to_string);
 
@@ -1510,6 +1518,7 @@ impl Database {
         Self::validate_native_identity(&mut *self.pool.acquire().await?, msg).await?;
         let parts_json = normalize_parts_json(&msg.parts_json);
         let content = project_content(&msg.content, &parts_json);
+        let source_content = (msg.content != content).then(|| msg.content.clone());
         let sender_json = msg
             .sender
             .as_ref()
@@ -1517,7 +1526,7 @@ impl Database {
 
         // Check for existing message with same (conversation_id, idx)
         let existing = sqlx::query(
-            "SELECT content, parts_json, metadata FROM messages WHERE conversation_id = ? AND idx = ?",
+            "SELECT content, parts_json, metadata, source_content FROM messages WHERE conversation_id = ? AND idx = ?",
         )
         .bind(msg.conversation_id.to_string())
         .bind(msg.idx)
@@ -1535,8 +1544,10 @@ impl Database {
             let native_metadata_matches = msg.metadata.get("sourceMessageId").is_none()
                 || row.get::<Option<String>, _>("metadata").as_deref()
                     == Some(msg.metadata.to_string().as_str());
+            let existing_source: Option<String> = row.get("source_content");
             if existing_content == content
                 && existing_parts == parts_json_str
+                && existing_source == source_content
                 && native_metadata_matches
             {
                 return Ok(false);
@@ -1545,11 +1556,12 @@ impl Database {
 
         sqlx::query(
             r"
-            INSERT INTO messages (id, conversation_id, idx, role, content, parts_json, created_at, model, tokens, cost_usd, metadata, sender_json, provider, harness, client_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO messages (id, conversation_id, idx, role, content, source_content, parts_json, created_at, model, tokens, cost_usd, metadata, sender_json, provider, harness, client_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(conversation_id, idx) DO UPDATE SET
                 role = excluded.role,
                 content = excluded.content,
+                source_content = excluded.source_content,
                 parts_json = excluded.parts_json,
                 created_at = excluded.created_at,
                 model = excluded.model,
@@ -1567,8 +1579,9 @@ impl Database {
         .bind(msg.idx)
         .bind(msg.role.to_string())
         .bind(&content)
+        .bind(&source_content)
         .bind(parts_json_str)
-        .bind(msg.created_at.map(|dt| dt.timestamp()))
+        .bind(msg.created_at.map(|dt| dt.timestamp_millis()))
         .bind(&msg.model)
         .bind(msg.tokens)
         .bind(msg.cost_usd)
@@ -1632,17 +1645,19 @@ impl Database {
         Self::validate_native_identity(tx, msg).await?;
         let parts_json = normalize_parts_json(&msg.parts_json);
         let content = project_content(&msg.content, &parts_json);
+        let source_content = (msg.content != content).then(|| msg.content.clone());
         let sender_json = msg
             .sender
             .as_ref()
             .map(|s| serde_json::to_string(s).unwrap_or_default());
         sqlx::query(
             r"
-            INSERT INTO messages (id, conversation_id, idx, role, content, parts_json, created_at, model, tokens, cost_usd, metadata, sender_json, provider, harness, client_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO messages (id, conversation_id, idx, role, content, source_content, parts_json, created_at, model, tokens, cost_usd, metadata, sender_json, provider, harness, client_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(conversation_id, idx) DO UPDATE SET
                 role = excluded.role,
                 content = excluded.content,
+                source_content = excluded.source_content,
                 parts_json = excluded.parts_json,
                 created_at = excluded.created_at,
                 model = excluded.model,
@@ -1660,8 +1675,9 @@ impl Database {
         .bind(msg.idx)
         .bind(msg.role.to_string())
         .bind(&content)
+        .bind(&source_content)
         .bind(parts_json.to_string())
-        .bind(msg.created_at.map(|dt| dt.timestamp()))
+        .bind(msg.created_at.map(|dt| dt.timestamp_millis()))
         .bind(&msg.model)
         .bind(msg.tokens)
         .bind(msg.cost_usd)
@@ -1732,8 +1748,8 @@ impl Database {
         .bind(&readable_id)
         .bind(&conv.platform_id)
         .bind(&conv.title)
-        .bind(conv.created_at.timestamp())
-        .bind(conv.updated_at.map(|dt| dt.timestamp()))
+        .bind(conv.created_at.timestamp_millis())
+        .bind(conv.updated_at.map(|dt| dt.timestamp_millis()))
         .bind(&conv.model)
         .bind(&conv.provider)
         .bind(&conv.workspace)
@@ -1764,7 +1780,7 @@ impl Database {
         for id in conversation_ids {
             let id_str = id.to_string();
             // Inline of rebuild_conversation_summary, but inside this tx.
-            let updated_at = chrono::Utc::now().timestamp();
+            let updated_at = chrono::Utc::now().timestamp_millis();
             sqlx::query(
                 r"
                 INSERT INTO conversation_summary_cache (conversation_id, message_count, first_user_message, updated_at)
@@ -1814,7 +1830,9 @@ impl Database {
     /// Get messages for a conversation.
     pub async fn get_messages(&self, conversation_id: Uuid) -> Result<Vec<Message>> {
         self.require_visible(conversation_id).await?;
-        let rows = sqlx::query("SELECT * FROM messages WHERE conversation_id = ? ORDER BY idx")
+        let rows = sqlx::query(
+            "SELECT id, conversation_id, idx, role, COALESCE(source_content, content) AS content, parts_json, created_at, model, tokens, cost_usd, metadata, sender_json, provider, harness, client_id FROM messages WHERE conversation_id = ? ORDER BY idx",
+        )
             .bind(conversation_id.to_string())
             .fetch_all(&self.pool)
             .await?;
@@ -1883,7 +1901,7 @@ impl Database {
         for row in rows {
             let created_at = row
                 .get::<Option<i64>, _>("created_at")
-                .and_then(|ts| chrono::DateTime::from_timestamp(ts, 0))
+                .and_then(|ts| chrono::DateTime::from_timestamp_millis(ts))
                 .map(|dt| dt.with_timezone(&Utc));
             let metadata = row
                 .get::<Option<String>, _>("metadata")
@@ -1941,7 +1959,7 @@ impl Database {
         .bind(msg.conversation_id.to_string())
         .bind(msg.idx)
         .bind(payload)
-        .bind(msg.created_at.map(|dt| dt.timestamp()))
+        .bind(msg.created_at.map(|dt| dt.timestamp_millis()))
         .bind(msg.metadata.to_string())
         .execute(&self.pool)
         .await?;
@@ -1987,7 +2005,7 @@ impl Database {
         messages: &[Message],
     ) -> Result<()> {
         let payload = serde_json::to_string(messages)?;
-        let updated_at = chrono::Utc::now().timestamp();
+        let updated_at = chrono::Utc::now().timestamp_millis();
         sqlx::query(
             r"
             INSERT INTO conversation_snapshots (conversation_id, message_count, payload_json, updated_at)
@@ -2008,7 +2026,7 @@ impl Database {
     }
 
     async fn bump_conversation_summary(&self, msg: &Message, content: &str) -> Result<()> {
-        let updated_at = chrono::Utc::now().timestamp();
+        let updated_at = chrono::Utc::now().timestamp_millis();
         let first_user_message = if msg.role == MessageRole::User {
             Some(content.to_string())
         } else {
@@ -2034,7 +2052,7 @@ impl Database {
     }
 
     async fn rebuild_conversation_summary(&self, conversation_id: Uuid) -> Result<()> {
-        let updated_at = chrono::Utc::now().timestamp();
+        let updated_at = chrono::Utc::now().timestamp_millis();
         sqlx::query(
             r"
             INSERT INTO conversation_summary_cache (conversation_id, message_count, first_user_message, updated_at)
@@ -2228,6 +2246,7 @@ impl Database {
                 m.idx AS message_idx,
                 m.role AS role,
                 m.content AS content,
+                COALESCE(m.source_content, m.content) AS source_content,
                 m.created_at AS created_at,
                 c.created_at AS conv_created_at,
                 c.updated_at AS conv_updated_at,
@@ -2314,10 +2333,10 @@ impl Database {
             query_builder = query_builder.bind(workspace);
         }
         if let Some(after) = opts.after {
-            query_builder = query_builder.bind(after.timestamp());
+            query_builder = query_builder.bind(after.timestamp_millis());
         }
         if let Some(before) = opts.before {
-            query_builder = query_builder.bind(before.timestamp());
+            query_builder = query_builder.bind(before.timestamp_millis());
         }
         if let Some(ref role) = opts.role {
             query_builder = query_builder.bind(role);
@@ -2345,6 +2364,7 @@ impl Database {
         let mut skipped = 0;
         while let Some(row) = rows.try_next().await? {
             let content: String = row.get("content");
+            let source_content: String = row.get("source_content");
             let (evidence_position, field_evidence) = if raw {
                 (None, false)
             } else {
@@ -2392,21 +2412,22 @@ impl Database {
                 message_idx: row.get("message_idx"),
                 role: MessageRole::from(row.get::<&str, _>("role")),
                 content,
+                source_content: row.get::<Option<String>, _>("source_content"),
                 snippet,
                 match_position: position,
                 provenance,
                 created_at: row
                     .get::<Option<i64>, _>("created_at")
-                    .and_then(|ts| chrono::DateTime::from_timestamp(ts, 0))
+                    .and_then(|ts| chrono::DateTime::from_timestamp_millis(ts))
                     .map(|dt| dt.with_timezone(&Utc)),
                 conv_created_at: {
                     let ts = row.get::<i64, _>("conv_created_at");
-                    chrono::DateTime::from_timestamp(ts, 0)
+                    chrono::DateTime::from_timestamp_millis(ts)
                         .map_or_else(Utc::now, |dt| dt.with_timezone(&Utc))
                 },
                 conv_updated_at: row
                     .get::<Option<i64>, _>("conv_updated_at")
-                    .and_then(|ts| chrono::DateTime::from_timestamp(ts, 0))
+                    .and_then(|ts| chrono::DateTime::from_timestamp_millis(ts))
                     .map(|dt| dt.with_timezone(&Utc)),
                 score: row.get::<f32, _>("score") * if field_evidence { 1.5 } else { 1.0 },
                 source_id: row.get("source_id"),
@@ -2837,7 +2858,8 @@ impl Database {
         let mut total: i64 = 0;
 
         if max_age_days > 0 {
-            let cutoff = chrono::Utc::now().timestamp() - i64::from(max_age_days) * 86_400;
+            let cutoff =
+                chrono::Utc::now().timestamp_millis() - i64::from(max_age_days) * 86_400_000;
             let res = sqlx::query(
                 "DELETE FROM message_events WHERE created_at IS NOT NULL AND created_at < ?",
             )
@@ -3218,13 +3240,13 @@ impl Database {
 
         for chunk in messages.chunks(ROWS_PER_CHUNK) {
             let mut sql = String::from(
-                "INSERT INTO messages (id, conversation_id, idx, role, content, parts_json, created_at, model, tokens, cost_usd, metadata, sender_json, provider, harness, client_id) VALUES ",
+                "INSERT INTO messages (id, conversation_id, idx, role, content, source_content, parts_json, created_at, model, tokens, cost_usd, metadata, sender_json, provider, harness, client_id) VALUES ",
             );
             for i in 0..chunk.len() {
                 if i > 0 {
                     sql.push(',');
                 }
-                sql.push_str("(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+                sql.push_str("(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
             }
             // Match the conflict resolution that insert_message_in_tx uses so
             // re-imports remain idempotent.
@@ -3232,6 +3254,7 @@ impl Database {
                 " ON CONFLICT(conversation_id, idx) DO UPDATE SET \
                   role = excluded.role, \
                   content = excluded.content, \
+                  source_content = excluded.source_content, \
                   parts_json = excluded.parts_json, \
                   created_at = excluded.created_at, \
                   model = excluded.model, \
@@ -3248,6 +3271,7 @@ impl Database {
             for msg in chunk {
                 let parts_json = normalize_parts_json(&msg.parts_json);
                 let content = project_content(&msg.content, &parts_json);
+                let source_content = (msg.content != content).then(|| msg.content.clone());
                 let sender_json = msg
                     .sender
                     .as_ref()
@@ -3258,8 +3282,9 @@ impl Database {
                     .bind(msg.idx)
                     .bind(msg.role.to_string())
                     .bind(content)
+                    .bind(source_content)
                     .bind(parts_json.to_string())
-                    .bind(msg.created_at.map(|dt| dt.timestamp()))
+                    .bind(msg.created_at.map(|dt| dt.timestamp_millis()))
                     .bind(msg.model.clone())
                     .bind(msg.tokens)
                     .bind(msg.cost_usd)
@@ -3472,12 +3497,12 @@ fn conversation_from_row(row: &sqlx::sqlite::SqliteRow) -> Conversation {
         readable_id: row.try_get("readable_id").ok(),
         platform_id: row.try_get("platform_id").ok().flatten(),
         title: row.get("title"),
-        created_at: chrono::DateTime::from_timestamp(row.get::<i64, _>("created_at"), 0)
+        created_at: chrono::DateTime::from_timestamp_millis(row.get::<i64, _>("created_at"))
             .unwrap_or_default()
             .with_timezone(&Utc),
         updated_at: row
             .get::<Option<i64>, _>("updated_at")
-            .and_then(|ts| chrono::DateTime::from_timestamp(ts, 0))
+            .and_then(|ts| chrono::DateTime::from_timestamp_millis(ts))
             .map(|dt| dt.with_timezone(&Utc)),
         model: row.get("model"),
         provider: row.try_get("provider").ok(),
@@ -3511,7 +3536,7 @@ fn message_from_row(row: &sqlx::sqlite::SqliteRow) -> Message {
             .unwrap_or_else(|| serde_json::json!([])),
         created_at: row
             .get::<Option<i64>, _>("created_at")
-            .and_then(|ts| chrono::DateTime::from_timestamp(ts, 0))
+            .and_then(|ts| chrono::DateTime::from_timestamp_millis(ts))
             .map(|dt| dt.with_timezone(&Utc)),
         model: row.get("model"),
         tokens: row.get("tokens"),

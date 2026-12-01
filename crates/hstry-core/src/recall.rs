@@ -450,6 +450,14 @@ pub fn window(text: &str, position: usize, max: usize) -> String {
 pub fn project(report: &SearchReport, budget: Budget, raw: bool) -> Result<Value> {
     let budget = budget.validate()?;
     if raw {
+        // Raw is lossless: prefer the verbatim parsed text over the indexed
+        // projection when the two differ.
+        let mut report = report.clone();
+        for hit in &mut report.hits {
+            if let Some(verbatim) = &hit.source_content {
+                hit.content = verbatim.clone();
+            }
+        }
         return Ok(json!({"ok":true,"result":report,"error":null}));
     }
     let hits: Vec<Value> = report.hits.iter().map(|h| {

@@ -1158,3 +1158,164 @@ async fn database_creates_parent_directories() {
     assert!(path.exists());
     db.close().await;
 }
+
+// ============================================================================
+// Fidelity regressions (qualification trx-a6e0 / trx-163y)
+// ============================================================================
+
+/// Millisecond timestamps must survive the storage round-trip exactly. This
+/// guards the 015 migration: storage used to truncate to seconds.
+#[tokio::test]
+async fn timestamps_round_trip_with_millisecond_precision() {
+    let db_path = temp_db_path();
+    let db = Database::open(&db_path).await.expect("open db");
+    setup_source(&db).await;
+
+    let created = chrono::DateTime::from_timestamp_millis(1787565600250)
+        .unwrap()
+        .with_timezone(&Utc);
+    let updated = chrono::DateTime::from_timestamp_millis(1787565660500)
+        .unwrap()
+        .with_timezone(&Utc);
+    let conv = Conversation {
+        id: Uuid::new_v4(),
+        source_id: "test-source".to_string(),
+        external_id: Some("ms-conv".to_string()),
+        readable_id: None,
+        platform_id: None,
+        title: Some("Millisecond fidelity".to_string()),
+        created_at: created,
+        updated_at: Some(updated),
+        model: None,
+        provider: None,
+        workspace: Some("/project".to_string()),
+        tokens_in: None,
+        tokens_out: None,
+        cost_usd: None,
+        metadata: serde_json::json!({}),
+        harness: None,
+        version: 0,
+        message_count: 0,
+        parent_conversation_id: None,
+        parent_message_idx: None,
+        fork_type: None,
+    };
+    db.upsert_conversation(&conv).await.expect("upsert");
+
+    let message_at = chrono::DateTime::from_timestamp_millis(1787565600_377)
+        .unwrap()
+        .with_timezone(&Utc);
+    let message = Message {
+        id: Uuid::new_v4(),
+        conversation_id: conv.id,
+        idx: 0,
+        role: MessageRole::User,
+        content: "timestamp probe".to_string(),
+        parts_json: serde_json::json!([]),
+        created_at: Some(message_at),
+        model: None,
+        tokens: None,
+        cost_usd: None,
+        metadata: serde_json::json!({}),
+        sender: None,
+        provider: None,
+        harness: None,
+        client_id: None,
+    };
+    db.insert_message(&message).await.expect("insert");
+
+    let fetched = db
+        .get_conversation(conv.id)
+        .await
+        .expect("get")
+        .expect("exists");
+    assert_eq!(fetched.created_at.timestamp_millis(), 1787565600250);
+    assert_eq!(
+        fetched.updated_at.expect("updated").timestamp_millis(),
+        1787565660500
+    );
+    let messages = db.get_messages(conv.id).await.expect("messages");
+    assert_eq!(
+        messages[0].created_at.expect("created").timestamp_millis(),
+        1787565600377
+    );
+    db.close().await;
+}
+
+/// `content` keeps the search projection, while export/reads return the
+/// verbatim parsed text through `source_content` (trx-163y).
+#[tokio::test]
+async fn thinking_only_messages_keep_verbatim_content_and_search_projection() {
+    let db_path = temp_db_path();
+    let db = Database::open(&db_path).await.expect("open db");
+    setup_source(&db).await;
+
+    let conv = Conversation {
+        id: Uuid::new_v4(),
+        source_id: "test-source".to_string(),
+        external_id: Some("proj-conv".to_string()),
+        readable_id: None,
+        platform_id: None,
+        title: Some("Projection fidelity".to_string()),
+        created_at: Utc::now(),
+        updated_at: None,
+        model: None,
+        provider: None,
+        workspace: Some("/project".to_string()),
+        tokens_in: None,
+        tokens_out: None,
+        cost_usd: None,
+        metadata: serde_json::json!({}),
+        harness: None,
+        version: 0,
+        message_count: 0,
+        parent_conversation_id: None,
+        parent_message_idx: None,
+        fork_type: None,
+    };
+    db.upsert_conversation(&conv).await.expect("upsert");
+
+    let message = Message {
+        id: Uuid::new_v4(),
+        conversation_id: conv.id,
+        idx: 0,
+        role: MessageRole::Assistant,
+        content: String::new(),
+        parts_json: serde_json::json!([
+            {"id": "p-1", "type": "thinking", "text": "qualificationProbeThinking"}
+        ]),
+        created_at: Some(Utc::now()),
+        model: None,
+        tokens: None,
+        cost_usd: None,
+        metadata: serde_json::json!({}),
+        sender: None,
+        provider: None,
+        harness: None,
+        client_id: None,
+    };
+    db.insert_message(&message).await.expect("insert");
+
+    // Reads return the verbatim empty content; parts carry the thinking text.
+    let messages = db.get_messages(conv.id).await.expect("messages");
+    assert_eq!(messages[0].content, "");
+    assert_eq!(
+        messages[0].parts_json[0]["text"],
+        "qualificationProbeThinking"
+    );
+
+    // Exact search still finds the projected text and anchors a read.
+    let hits = db
+        .search(
+            "qualificationProbeThinking",
+            SearchOptions {
+                mode: SearchMode::Exact,
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("search");
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].conversation_id, conv.id);
+    db.close().await;
+}

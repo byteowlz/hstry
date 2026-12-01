@@ -330,7 +330,7 @@ async fn load_field(tx: &mut SqliteConnection, id: &str, field: &str) -> Result<
         return value.ok_or_else(|| Error::Other("Requested tool field is absent".into()));
     }
     Ok(
-        sqlx::query_scalar("SELECT content FROM messages WHERE id=?")
+        sqlx::query_scalar("SELECT COALESCE(source_content, content) FROM messages WHERE id=?")
             .bind(id)
             .fetch_one(tx)
             .await?,

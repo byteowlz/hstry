@@ -220,6 +220,9 @@ pub struct SearchHit {
     pub message_idx: i32,
     pub role: MessageRole,
     pub content: String,
+    /// Verbatim parsed text; `None` when identical to `content`.
+    #[serde(skip)]
+    pub source_content: Option<String>,
     pub snippet: String,
     #[serde(default)]
     pub match_position: Option<usize>,

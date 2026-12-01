@@ -35,7 +35,7 @@
     "metadata": {
       "source": "cursor-composer",
       "composerId": "comp-2",
-      "file": "$HOME/.config/Cursor/User/globalStorage/state.vscdb"
+      "file": "$CURSOR_USER/globalStorage/state.vscdb"
     }
   },
   {
@@ -104,7 +104,7 @@
     "metadata": {
       "source": "cursor-composer",
       "composerId": "comp-1",
-      "file": "$HOME/.config/Cursor/User/globalStorage/state.vscdb"
+      "file": "$CURSOR_USER/globalStorage/state.vscdb"
     }
   }
 ]

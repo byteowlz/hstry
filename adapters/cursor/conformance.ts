@@ -11,8 +11,17 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ConformanceCase } from '../conformance.ts';
 
+// Must mirror DEFAULT_PATHS in adapter.ts: Cursor stores User data under
+// Library on macOS, .config on Linux/CI, APPDATA on Windows.
 function userDir(home: string): string {
-  return join(home, '.config', 'Cursor', 'User');
+  switch (process.platform) {
+    case 'darwin':
+      return join(home, 'Library', 'Application Support', 'Cursor', 'User');
+    case 'win32':
+      return join(process.env.APPDATA ?? join(home, 'AppData', 'Roaming'), 'Cursor', 'User');
+    default:
+      return join(home, '.config', 'Cursor', 'User');
+  }
 }
 
 export const cases: ConformanceCase[] = [

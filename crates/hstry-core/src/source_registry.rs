@@ -101,6 +101,9 @@ fn is_strict_descendant(descendant: &Path, ancestor: &Path) -> bool {
 /// `path_exists_as_dir` is a closure so the validator stays testable
 /// without touching the filesystem. In production wire it to
 /// `Path::is_dir`; in tests pass a stub.
+/// Validate a prospective source for polled/discovered sources (config
+/// sources, `source add`, sync discovery). Enforces all five invariant rules,
+/// including directory-only paths and canonical-root membership.
 pub fn validate_new_source<F>(
     adapter_name: &str,
     raw_path: &str,
@@ -113,13 +116,75 @@ pub fn validate_new_source<F>(
 where
     F: Fn(&Path) -> bool,
 {
+    validate_source(
+        adapter_name,
+        raw_path,
+        source_id,
+        config,
+        canonical_roots,
+        existing_sources,
+        path_exists_as_dir,
+        true,
+    )
+}
+
+/// Validate an explicit `hstry import` of a content-detected file (a chat
+/// export written anywhere by the user, or a harness database file handed to
+/// us directly). Operator intent replaces discovery, so file paths are allowed
+/// and canonical-root membership does not apply — exports are
+/// location-independent by design and several harnesses share generic
+/// directories like `~/Downloads`. The duplicate/sub-path/super-path rules
+/// still protect sources that already exist.
+pub fn validate_content_import<F>(
+    adapter_name: &str,
+    raw_path: &str,
+    source_id: String,
+    config: serde_json::Value,
+    canonical_roots: &CanonicalRoots,
+    existing_sources: &[Source],
+    path_exists_as_dir: F,
+) -> Result<Source, RegistrationError>
+where
+    F: Fn(&Path) -> bool,
+{
+    validate_source(
+        adapter_name,
+        raw_path,
+        source_id,
+        config,
+        canonical_roots,
+        existing_sources,
+        path_exists_as_dir,
+        false,
+    )
+}
+
+/// Shared implementation. `enforce_location` selects polled-source semantics
+/// (rules 4 and 5) over explicit content-import semantics.
+fn validate_source<F>(
+    adapter_name: &str,
+    raw_path: &str,
+    source_id: String,
+    config: serde_json::Value,
+    canonical_roots: &CanonicalRoots,
+    existing_sources: &[Source],
+    path_exists_as_dir: F,
+    enforce_location: bool,
+) -> Result<Source, RegistrationError>
+where
+    F: Fn(&Path) -> bool,
+{
     let normalized = normalize_path(raw_path);
     let candidate = PathBuf::from(&normalized);
 
-    // Rule 4: must be a directory. We do this first because the other
-    // rules assume directory-like semantics.
+    // Rule 4: polled sources must be directories. We do this first because the
+    // other rules assume directory-like semantics.
     if !path_exists_as_dir(&candidate) {
-        return Err(RegistrationError::NotADirectory { path: normalized });
+        if !enforce_location {
+            // Content import: the operator handed us this exact file.
+        } else {
+            return Err(RegistrationError::NotADirectory { path: normalized });
+        }
     }
 
     // Rule 5 + canonical-root constraint: the path must live inside one
@@ -133,7 +198,7 @@ where
     let inside_own = our_roots
         .iter()
         .any(|root| candidate == *root || candidate.starts_with(root));
-    if !inside_own {
+    if !inside_own && enforce_location {
         return Err(RegistrationError::NotInCanonicalRoot {
             path: normalized,
             adapter: adapter_name.to_string(),
@@ -165,6 +230,7 @@ where
     }
     if let Some((owner, root)) = best_owner
         && owner != adapter_name
+        && enforce_location
     {
         return Err(RegistrationError::CrossHarnessTerritory {
             path: normalized,

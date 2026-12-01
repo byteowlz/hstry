@@ -2250,19 +2250,36 @@ async fn cmd_import(
 
     // trx-gzfh: route through the source-registration chokepoint so
     // import cannot create spurious sources (e.g. a path inside another
-    // harness's tree, an individual file, a duplicate of an existing
-    // source). Idempotent for an already-registered source.
+    // harness's tree, a duplicate of an existing source). Idempotent for an
+    // already-registered source. An explicit import of a detected file
+    // (chat export, harness database) uses content-import semantics: the
+    // operator chose the path, so file and canonical-root rules do not apply.
     let canonical_roots = resolve_canonical_roots(runner).await;
     let existing_sources = db.list_sources().await?;
-    let source = match hstry_core::source_registry::validate_new_source(
-        &adapter_name,
-        &normalized_source_path,
-        source_id.clone(),
-        serde_json::json!({}),
-        &canonical_roots,
-        &existing_sources,
-        |p| p.is_dir(),
-    ) {
+    let registration = |enforce_location: bool| {
+        if enforce_location {
+            hstry_core::source_registry::validate_new_source(
+                &adapter_name,
+                &normalized_source_path,
+                source_id.clone(),
+                serde_json::json!({}),
+                &canonical_roots,
+                &existing_sources,
+                |p| p.is_dir(),
+            )
+        } else {
+            hstry_core::source_registry::validate_content_import(
+                &adapter_name,
+                &normalized_source_path,
+                source_id.clone(),
+                serde_json::json!({}),
+                &canonical_roots,
+                &existing_sources,
+                |p| p.is_dir(),
+            )
+        }
+    };
+    let source = match registration(expanded.is_dir()) {
         Ok(s) => s,
         Err(e) => {
             if json {

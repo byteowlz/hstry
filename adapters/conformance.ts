@@ -67,7 +67,24 @@ function call(adapter: string, home: string, method: string, path: string): unkn
 
 /** Replace the temporary HOME so snapshots are machine-independent. */
 export function normalize(value: unknown, home: string): unknown {
-  const cloned = JSON.parse(JSON.stringify(value).split(home).join('$HOME'));
+  // The Cursor User directory is platform-specific (Library on macOS,
+  // .config on Linux/CI, APPDATA on Windows); collapse it like $HOME so
+  // snapshots are both machine- and platform-independent.
+  const cursorUser = (() => {
+    switch (process.platform) {
+      case 'darwin':
+        return join(home, 'Library', 'Application Support', 'Cursor', 'User');
+      case 'win32':
+        return join(process.env.APPDATA ?? join(home, 'AppData', 'Roaming'), 'Cursor', 'User');
+      default:
+        return join(home, '.config', 'Cursor', 'User');
+    }
+  })();
+  const cloned = JSON.parse(
+    // Most specific first: cursorUser contains home as a prefix, so it must
+    // be collapsed before the $HOME replacement runs.
+    JSON.stringify(value).split(cursorUser).join('$CURSOR_USER').split(home).join('$HOME'),
+  );
   // `partId()` is a process-global counter, so ids depend on the order the
   // adapter happened to walk its source files. Part ids are render keys, not
   // stable identity; renumber them per conversation so snapshots are

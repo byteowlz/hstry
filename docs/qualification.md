@@ -30,6 +30,8 @@ A source failure leaves dependent checks `not-run` rather than green.
 
 These are synthetic fixture checks, not a claim of production ingestion freshness
 or lossless preservation of original bytes, attachments, or every native branch.
+Exported conversations carry verbatim parsed text (`source_content`); originals
+ingested before that column existed keep their projected text until re-imported.
 Those remain separate qualification obligations.
 
 ## Native proof

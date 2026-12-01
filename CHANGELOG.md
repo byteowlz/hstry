@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Restore workspace compilation after search visibility was introduced: HTTP and MCP searches explicitly retain anonymous scope. Regression tests ensure workspace/source filters and raw output cannot expose marked repositories. Session picking propagates an invalid selection as an error instead of panicking.
+- Verbatim message fidelity: a `source_content` column preserves the adapter-parsed text while `content` remains the search projection; export, evidence reads and raw output return the verbatim text, and thinking-only messages round-trip with their parts (trx-163y).
+- Epoch-millisecond timestamps in SQLite with a one-time transactional conversion of existing second-based values (trx-a6e0). The first CLI run after this upgrade migrates large databases for minutes; aborting is safe and resumes.
+- Real-CLI import of content-detected files (chat exports, harness databases) uses content-import registration semantics; Cursor, Devin and MastraCode advertise their owning directories per platform, and Cursor snapshots normalize the User directory across platforms (trx-p0n1).
 
 ### Cooperative search privacy (0.6.0)
 

@@ -41,7 +41,7 @@ export function adapterEnv(home: string): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     // Never let the developer's real tool locations leak into fixtures.
-    if (value === undefined || /^(XDG_|CODEX_HOME$|CLAUDE_CONFIG_DIR$|APPDATA$|LOCALAPPDATA$)/.test(key)) continue;
+    if (value === undefined || /^(XDG_|DSH_HOME$|CODEX_HOME$|CLAUDE_CONFIG_DIR$|APPDATA$|LOCALAPPDATA$)/.test(key)) continue;
     env[key] = value;
   }
   return {

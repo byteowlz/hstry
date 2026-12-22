@@ -1,0 +1,95 @@
+[
+  {
+    "externalId": "child",
+    "workspace": "/work/test",
+    "createdAt": 1782900000001,
+    "parentExternalId": "main",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Check file",
+        "parts": [
+          {
+            "id": "p-1",
+            "type": "text",
+            "text": "Check file"
+          }
+        ],
+        "createdAt": 1782900000002
+      }
+    ],
+    "metadata": {
+      "delegationDepth": 1
+    },
+    "updatedAt": 1782900000002
+  },
+  {
+    "externalId": "main",
+    "workspace": "/work/test",
+    "createdAt": 1782900000000,
+    "messages": [
+      {
+        "role": "user",
+        "content": "List files",
+        "parts": [
+          {
+            "id": "p-1",
+            "type": "text",
+            "text": "List files"
+          }
+        ],
+        "createdAt": 1782900000002
+      },
+      {
+        "role": "assistant",
+        "content": "",
+        "parts": [
+          {
+            "id": "p-2",
+            "type": "tool_call",
+            "toolCallId": "c1",
+            "name": "list",
+            "input": {
+              "path": "."
+            }
+          }
+        ],
+        "createdAt": 1782900000004,
+        "model": "model-a"
+      },
+      {
+        "role": "tool",
+        "content": "one.txt",
+        "createdAt": 1782900000006,
+        "parts": [
+          {
+            "id": "p-3",
+            "type": "tool_result",
+            "toolCallId": "c1",
+            "output": "one.txt"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": "One file.",
+        "parts": [
+          {
+            "id": "p-4",
+            "type": "text",
+            "text": "One file."
+          }
+        ],
+        "createdAt": 1782900000007,
+        "model": "model-a"
+      }
+    ],
+    "metadata": {
+      "delegationDepth": 0
+    },
+    "model": "model-a",
+    "provider": "example",
+    "title": "Files",
+    "updatedAt": 1782900000008
+  }
+]

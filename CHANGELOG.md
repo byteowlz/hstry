@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- chatgpt-web keeps exported image asset pointers and uploaded-file IDs as canonical
+  `file_ref` parts, deduplicating repeated references while leaving message text unchanged.
+  The export may contain references without the original media bytes; hstry does not fetch
+  or embed those bytes.
+- The adapter conformance runner resolves its own directory with `fileURLToPath`, so its fixture discovery works with Windows file URLs.
 - Restore workspace compilation after search visibility was introduced: HTTP and MCP searches explicitly retain anonymous scope. Regression tests ensure workspace/source filters and raw output cannot expose marked repositories. Session picking propagates an invalid selection as an error instead of panicking.
 - Verbatim message fidelity: a `source_content` column preserves the adapter-parsed text while `content` remains the search projection; export, evidence reads and raw output return the verbatim text, and thinking-only messages round-trip with their parts (trx-163y).
 - Epoch-millisecond timestamps in SQLite with a one-time transactional conversion of existing second-based values (trx-a6e0). The first CLI run after this upgrade migrates large databases for minutes; aborting is safe and resumes.

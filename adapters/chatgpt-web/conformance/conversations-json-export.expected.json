@@ -112,6 +112,18 @@
             "id": "p-1",
             "type": "text",
             "text": "Parse this CSV and sum column b"
+          },
+          {
+            "id": "p-2",
+            "type": "file_ref",
+            "uri": "file-service://file-abc123",
+            "label": "input.png"
+          },
+          {
+            "id": "p-3",
+            "type": "file_ref",
+            "uri": "file-service://file-upload456",
+            "label": "data.csv"
           }
         ],
         "createdAt": 1738000001125,
@@ -127,7 +139,7 @@
         "content": "Planning: Use python to read the CSV.",
         "parts": [
           {
-            "id": "p-2",
+            "id": "p-4",
             "type": "thinking",
             "text": "Planning: Use python to read the CSV."
           }
@@ -146,7 +158,7 @@
         "content": "Thought for 3s",
         "parts": [
           {
-            "id": "p-3",
+            "id": "p-5",
             "type": "thinking",
             "text": "Thought for 3s"
           }
@@ -165,7 +177,7 @@
         "content": "import pandas as pd\nprint(pd.read_csv('/mnt/data/a.csv')['b'].sum())",
         "parts": [
           {
-            "id": "p-4",
+            "id": "p-6",
             "type": "tool_call",
             "toolCallId": "code-1",
             "name": "python",
@@ -189,7 +201,7 @@
         "content": "42",
         "parts": [
           {
-            "id": "p-5",
+            "id": "p-7",
             "type": "tool_result",
             "toolCallId": "code-1",
             "output": "42",
@@ -210,7 +222,7 @@
         "content": "The sum of column **b** is 42.",
         "parts": [
           {
-            "id": "p-6",
+            "id": "p-8",
             "type": "text",
             "text": "The sum of column **b** is 42."
           }

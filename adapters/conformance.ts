@@ -17,6 +17,7 @@ import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export interface ConformanceCase {
   /** Stable case name; used for the expected snapshot file name. */
@@ -34,7 +35,7 @@ export interface ConformanceCase {
   check?(conversations: unknown[]): void;
 }
 
-const adaptersDir = new URL('.', import.meta.url).pathname;
+const adaptersDir = fileURLToPath(new URL('.', import.meta.url));
 const ROLES = new Set(['user', 'assistant', 'system', 'tool']);
 
 export function adapterEnv(home: string): Record<string, string> {
@@ -172,14 +173,14 @@ async function runAdapter(adapter: string, update: boolean): Promise<string[]> {
       validate(conversations);
       testCase.check?.(conversations);
       const expectedPath = join(adaptersDir, adapter, 'conformance', `${testCase.name}.expected.json`);
-      const actual = JSON.stringify(conversations, null, 2) + '\n';
+      const actual = (JSON.stringify(conversations, null, 2) + '\n').replace(/\r\n/g, '\n');
       if (update) {
         await mkdir(join(adaptersDir, adapter, 'conformance'), { recursive: true });
         await writeFile(expectedPath, actual);
       } else if (!existsSync(expectedPath)) {
         throw new Error(`missing expected snapshot ${expectedPath}; review output and run with --update`);
       } else {
-        const expected = await readFile(expectedPath, 'utf8');
+        const expected = (await readFile(expectedPath, 'utf8')).replace(/\r\n/g, '\n');
         if (expected !== actual) {
           throw new Error(`parse output differs from ${expectedPath}; inspect, then --update if intended${firstDifference(expected, actual)}`);
         }

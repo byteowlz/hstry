@@ -31,7 +31,10 @@ const conversation = {
       message('sys-1', 'system', { content_type: 'text', parts: [''] }, null, { is_visually_hidden_from_conversation: true }, { weight: 0, end_turn: true })),
     'usr-1': node('usr-1', 'sys-1', ['think-1'],
       message('usr-1', 'user', { content_type: 'multimodal_text', parts: ['Parse this CSV and sum column b', { content_type: 'image_asset_pointer', asset_pointer: 'file-service://file-abc123', size_bytes: 1024, width: 64, height: 64 }] }, base + 1.125,
-        { request_id: 'req-1', message_source: null, timestamp_: 'absolute' })),
+        { request_id: 'req-1', message_source: null, timestamp_: 'absolute', attachments: [
+          { id: 'file-abc123', name: 'input.png', mimeType: 'image/png', size: 1024 },
+          { id: 'file-upload456', name: 'data.csv', mimeType: 'text/csv', size: 48 },
+        ] })),
     'think-1': node('think-1', 'usr-1', ['recap-1'],
       message('think-1', 'assistant', { content_type: 'thoughts', thoughts: [{ summary: 'Planning', content: 'Use python to read the CSV.', chunks: [], finished: true }], source_analysis_msg_id: 'x' }, base + 2.5, { model_slug: 'gpt-5', reasoning_status: 'is_reasoning' }, { end_turn: false })),
     'recap-1': node('recap-1', 'think-1', ['code-1'],
@@ -60,7 +63,10 @@ const second = {
   update_time: base + 1010,
   mapping: {
     'client-created-root': node('client-created-root', null, ['u1'], null),
-    u1: node('u1', 'client-created-root', ['a1'], message('u1', 'user', { content_type: 'text', parts: ['Write a haiku about rain'] }, base + 1001)),
+    u1: node('u1', 'client-created-root', ['a1'], message('u1', 'user', {
+      content_type: 'text',
+      parts: ['Write a haiku about rain', { content_type: 'image_asset_pointer', asset_pointer: 42 }],
+    }, base + 1001, { attachments: [{ name: 'missing-id.txt' }] })),
     a1: node('a1', 'u1', [], message('a1', 'assistant', { content_type: 'text', parts: ['Soft rain on the roof\nthe garden drinks in silence\nmorning smells of earth'] }, base + 1005, { model_slug: 'gpt-4o' })),
   },
   current_node: 'a1',
@@ -101,6 +107,18 @@ export const cases: ConformanceCase[] = [{
     const convs = conversations as { externalId: string; messages: { role: string; content: string; parts?: Record<string, any>[] }[] }[];
     const first = convs.find(c => c.externalId === 'conv-0001')!;
     const parts = first.messages.flatMap(m => m.parts ?? []);
+    const user = first.messages.find(m => m.role === 'user')!;
+    const fileRefs = (user.parts ?? []).filter(p => p.type === 'file_ref');
+    if (user.content !== 'Parse this CSV and sum column b') throw new Error('attachment references changed message text');
+    if (fileRefs.length !== 2) throw new Error(`expected two deduplicated file references, got ${fileRefs.length}`);
+    if (!fileRefs.some(p => p.uri === 'file-service://file-abc123' && p.label === 'input.png')) {
+      throw new Error('image asset pointer or attachment label was dropped');
+    }
+    if (!fileRefs.some(p => p.uri === 'file-service://file-upload456' && p.label === 'data.csv')) {
+      throw new Error('uploaded file reference was dropped');
+    }
+    const haiku = convs.find(c => c.externalId === 'conv-0002')!;
+    if (haiku.messages.some(m => m.parts?.some(p => p.type === 'file_ref'))) throw new Error('malformed file metadata produced a reference');
     if (!parts.some(p => p.type === 'thinking' && p.text.includes('read the CSV'))) throw new Error('thoughts content type dropped');
     if (!parts.some(p => p.type === 'thinking' && p.text.includes('Thought for'))) throw new Error('reasoning_recap dropped');
     const call = parts.find(p => p.type === 'tool_call');

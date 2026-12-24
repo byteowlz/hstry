@@ -16,6 +16,7 @@ import type {
   ParseOptions,
 } from '../types/index.ts';
 import {
+  partId,
   runAdapter,
   textOnlyParts,
   textPart,
@@ -309,6 +310,7 @@ function buildMessageContent(
     const name = msg.recipient && msg.recipient !== 'all' ? msg.recipient : 'python';
     const callId = msg.id ?? 'code';
     parts.push(toolCallPart(callId, name, { code, language: content.language }));
+    parts.push(...extractFileReferences(content, msg.metadata));
     if (code) chunks.push(code);
     return { content: chunks.join('\n').trim(), parts, toolCallId: callId };
   } else if (type === 'execution_output') {
@@ -323,7 +325,77 @@ function buildMessageContent(
     }
   }
 
+  parts.push(...extractFileReferences(content, msg.metadata));
   return { content: chunks.join('\n').trim(), parts: parts.length ? parts : undefined };
+}
+
+/**
+ * Preserve references to exported files and image assets without pretending
+ * the export contains their bytes. These references remain useful to JSON
+ * consumers even when the corresponding asset is unavailable locally.
+ */
+function extractFileReferences(
+  content: ConversationMessage['content'],
+  metadata?: Record<string, unknown> | null
+): CanonPart[] {
+  const references: CanonPart[] = [];
+  const byUri = new Map<string, number>();
+
+  const addReference = (uri: string, label?: string) => {
+    const existingIndex = byUri.get(uri);
+    if (existingIndex !== undefined) {
+      const existing = references[existingIndex];
+      if (
+        existing?.type === 'file_ref' &&
+        label &&
+        (!existing.label || existing.label === 'Image' || existing.label === 'Attachment')
+      ) {
+        references[existingIndex] = { ...existing, label };
+      }
+      return;
+    }
+
+    byUri.set(uri, references.length);
+    references.push({
+      id: partId(),
+      type: 'file_ref',
+      uri,
+      ...(label ? { label } : {}),
+    });
+  };
+
+  for (const part of content?.parts ?? []) {
+    if (!part || typeof part !== 'object') continue;
+    const source = part as Record<string, unknown>;
+    if (typeof source.asset_pointer !== 'string' || !source.asset_pointer.trim()) continue;
+
+    const contentType = typeof source.content_type === 'string' ? source.content_type : '';
+    const label =
+      (typeof source.filename === 'string' && source.filename) ||
+      (typeof source.name === 'string' && source.name) ||
+      (contentType.includes('image') ? 'Image' : 'Attachment');
+    addReference(source.asset_pointer.trim(), label);
+  }
+
+  const attachments = metadata?.attachments;
+  if (Array.isArray(attachments)) {
+    for (const attachment of attachments) {
+      if (!attachment || typeof attachment !== 'object') continue;
+      const source = attachment as Record<string, unknown>;
+      const id = typeof source.id === 'string' ? source.id.trim() : '';
+      if (!id) continue;
+
+      const uri = id.includes('://') ? id : `file-service://${id}`;
+      const label =
+        (typeof source.name === 'string' && source.name) ||
+        (typeof source.filename === 'string' && source.filename) ||
+        (typeof source.file_name === 'string' && source.file_name) ||
+        undefined;
+      addReference(uri, label);
+    }
+  }
+
+  return references;
 }
 
 function extractContent(content: ConversationMessage['content']): string {

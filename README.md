@@ -1,5 +1,7 @@
 # hstry
 
+English | [简体中文](README.zh-CN.md)
+
 One searchable SQLite database for your AI chat history. Imports conversations from coding agents (Claude Code, Codex, Pi, Cursor, Aider, ...) and web apps (ChatGPT, Claude, Gemini, Perplexity), with full-text search, export, and cross-agent session resume.
 
 ## Installation
